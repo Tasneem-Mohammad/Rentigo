@@ -1,26 +1,26 @@
-import { PublishedRentals } from "@/components/listings/published-rentals";
+import Link from "next/link";
+import { Suspense } from "react";
+import { PublishedRentals, RentalSkeletons } from "@/components/listings/published-rentals";
 import { Container } from "@/components/layout/container";
-import { ProductCard } from "@/components/listings/product-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { EmptyState, PreviewNotice } from "@/components/shared/states";
-import { mockListings } from "@/lib/mock-data";
 
-type SearchParams = {
-  q?: string | string[];
-  category?: string | string[];
-  area?: string | string[];
-};
-
-function firstValue(value: string | string[] | undefined): string {
-  return (Array.isArray(value) ? value[0] : value) ?? "";
-}
+const categories = ["Home & kitchen", "Tools", "Outdoor & leisure", "Events", "Other"];
+type SearchParams = Record<string, string | string[] | undefined>;
+function value(input: string | string[] | undefined) { return ((Array.isArray(input) ? input[0] : input) ?? "").trim().slice(0, 120); }
 
 export default async function ExplorePage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const params = await searchParams;
-  const q = firstValue(params.q);
-  const category = firstValue(params.category);
-  const area = firstValue(params.area);
-  const listings = mockListings.filter(item => (!q || `${item.title} ${item.description} ${item.category}`.toLowerCase().includes(q.toLowerCase())) && (!category || item.category === category) && (!area || item.area.toLowerCase().includes(area.trim().toLowerCase())));
-  return <Container><div className="page-heading"><p className="eyebrow">Vijayawada, at your doorstep</p><h1>Find your next possibility.</h1><p>A few useful things, a little closer to home.</p></div><div className="page-content"><PreviewNotice>Search filters the local prototype listings and fictional examples. Date availability and distance search are not implemented.</PreviewNotice><form action="/explore" className="search-bar"><Input id="q" label="What would you like to rent?" name="q" defaultValue={q} placeholder="Try tools, a tent, or a projector"/><Input id="area" name="area" label="Pickup area" defaultValue={area} placeholder="Any area, e.g. Tadepalli" maxLength={120}/><Button type="submit">Search rentals ↗</Button><div className="field"><label htmlFor="category">Category</label><select id="category" name="category" defaultValue={category}><option value="">All categories</option>{["Home & kitchen","Tools","Outdoor & leisure","Events","Other"].map(value=><option key={value}>{value}</option>)}</select></div></form><PublishedRentals q={q} category={category} area={area}/><p className="text-xs mb-6">{listings.length} sample {listings.length === 1 ? "listing" : "listings"}</p>{listings.length ? <div className="product-grid">{listings.map(listing=><ProductCard key={listing.id} listing={listing}/>)}</div> : <EmptyState title="A little more room to explore." description="No sample listings match. Try a different category or area." href="/explore" action="Reset filters"/>}</div></Container>;
+  const q = value(params.q), area = value(params.area), category = value(params.category);
+  return <div className="discovery"><Container>
+    <header className="discovery-heading"><p className="eyebrow">— Vijayawada goods circulation</p><h1>Useful things, closer to home.</h1><p>Discover peer-to-peer neighbourhood rentals across Vijayawada. Find useful things nearby, without unnecessary ownership.</p></header>
+    {/* Reset uncontrolled inputs when navigation changes the applied filters. */}
+    <form key={`filters:${JSON.stringify([q, category, area])}`} action="/explore" className="discovery-filters">
+      <div className="discovery-inputs"><Input id="q" name="q" label="Search rentals" defaultValue={q} maxLength={120} placeholder="Search by item name or keyword"/><Input id="area" name="area" label="Pickup area" defaultValue={area} maxLength={120} placeholder="Any area, e.g. Tadepalli"/><Button type="submit">Search rentals →</Button></div>
+      <fieldset className="discovery-categories"><legend className="sr-only">Category</legend>{["", ...categories].map(item => <label key={item} className="discovery-category"><input type="radio" name="category" value={item} defaultChecked={category === item || (!item && !categories.includes(category))}/><span>{item || "All categories"}</span></label>)}</fieldset>
+      <Link className="discovery-clear" href="/explore">↻ Clear filters</Link>
+    </form>
+    <p className="discovery-notice">Testing prototype. Requests do not reserve items. Identity checks, owner approval and payments are not enabled.</p>
+    <Suspense key={`results:${JSON.stringify([q, category, area])}`} fallback={<RentalSkeletons/>}><PublishedRentals q={q} category={category} area={area}/></Suspense>
+  </Container></div>;
 }

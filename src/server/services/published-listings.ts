@@ -12,7 +12,7 @@ export async function getPublishedListing(id: string) {
   const record = await repository.findPublished(id);
   return record ? publicListing(record) : null;
 }
-export async function getPublishedListings() { return (await repository.listPublished()).map(publicListing); }
+export async function getPublishedListings(filters: repository.DiscoveryFilters = {}) { return (await repository.listPublished(filters)).map(publicListing); }
 export async function readPublishedPhoto(id: string, photoId: string) {
   const record = await repository.findPublished(id);
   const photo = record?.photos.find(photo => photo.id === photoId && photo.state === "ready");

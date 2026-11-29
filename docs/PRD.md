@@ -270,3 +270,12 @@ Owner listings default to Usually available, with an optional Only on specific d
 ### Hosted prototype publishing - confirmed 24 November 2026
 
 The user approved one server-controlled publishing switch for the hosted testing site. No tester allowlist or simulated identity/eligibility toggles are required. Active owners must verify email and complete current listing/photo/deposit checks before publication. Actual identity and transaction-eligibility fields remain unchanged. Genuine verification is deferred until before real rental launch; real bookings/payments remain unavailable. This supersedes local-only publishing restrictions for prototype testing.
+
+
+### Prototype rental requests — confirmed 24 November 2026
+
+The user approved proceeding with the renter-side request flow using the existing Stitch request designs, postponing the separate neighbourhood-discovery concepts. Use date-only rental pricing: Monday pickup to Tuesday return is one rental day, with a one-day minimum for same-day return. No hourly pricing or proposed 2–10-day restriction is introduced. Rental dates represent Vijayawada calendar dates; requests cannot start in the past and must fit any owner-supplied availability window.
+
+For the explicitly enabled testing prototype, active signed-in renters with verified email may submit requests for another owner's published prototype listing. This does not alter genuine identity or eligibility states or enable real rental transactions. Store the submitted item, dates and server-calculated rental/deposit/zero-fee totals as a snapshot. Repeated submissions of the same operation must not create duplicate records. Show Requested, meaning waiting for owner response; requesting does not reserve dates or collect payment.
+
+This increment includes request review, submission confirmation, the renter's request list and private request details. Owner responses, revised terms, acceptance/reservation coordination, messaging and money states remain following increments under sections 7–9. Do not show invented response deadlines, approval history, ratings, refunds or verified badges from design examples. Exact pickup/contact details stay private.

@@ -42,3 +42,7 @@ Flow: signup, verify email, complete listing/photos, publish. Active account, ve
 Real identityStatus and eligibilityStatus remain unchanged; canPublish and canBook remain false for real transactions. canPublishPrototype reflects the environment switch and verified email. Prototype listings remain labelled. No real rental requests or payments are enabled. Withdrawal works with the flag off; disabling it also hides prototype discovery and photos.
 
 No per-account setup is needed. Remove obsolete RENTIGO_MODE and PROTOTYPE_TESTER_EMAILS variables if added; they are no longer read. Genuine identity/eligibility verification remains required before real rental launch. Older large Cloudinary assets still require hosted proxy payload acceptance.
+
+## Renter-side request increment — 24 November 2026
+
+The explicitly enabled prototype now supports active verified-email renters sending and tracking requests without reserving an item or collecting funds. This supersedes earlier statements that all request actions are unavailable, while real bookings/payments remain disabled. Owner responses and acceptance are following work. See [Rental requests](RENTAL_REQUESTS.md). No real identity or eligibility status is bypassed for actual transactions.

@@ -1,0 +1,10 @@
+import Link from "next/link";
+import { Container } from "@/components/layout/container";
+import { RequestPhoto } from "./request-photo";
+import { RequestSummary } from "./request-summary";
+import { displayAvailabilityDate } from "@/lib/listing-availability";
+import type { getMyRentalRequest } from "@/server/services/rental-requests";
+type Request = Awaited<ReturnType<typeof getMyRentalRequest>>;
+export function RequestDetails({ request, sent = false }: { request: Request; sent?: boolean }) {
+  return <Container><header className="request-heading"><Link className="text-link" href="/requests">← My rental requests</Link><p className="eyebrow">Prototype · REQ #{request.id.slice(-8).toUpperCase()}</p><h1>{sent ? "Request sent." : "Your rental request."}</h1><span className="request-status">Requested — waiting for owner response</span></header><div className="request-layout"><div><section className="request-panel"><h2>{sent ? "What happens next?" : "Waiting for owner response."}</h2><p>Your prototype request has been saved. Owner responses are the next feature; no response deadline is promised.</p><p>No reservation has been made and no payment has been collected. Exact pickup details remain private.</p></section><section className="request-panel request-item"><RequestPhoto listingId={request.listingId} photoId={request.coverPhotoId} title={request.title}/><div><h2>{request.title}</h2><p>{request.area}, Vijayawada</p><p>{displayAvailabilityDate(request.pickupDate)} – {displayAvailabilityDate(request.returnDate)}</p></div></section><p className="request-reference">Submitted {new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" }).format(new Date(request.createdAt))} IST. These are the terms submitted with your request.</p></div><section className="request-panel"><h2>Proposed cost breakdown</h2><RequestSummary terms={request}/><p>Prototype only. No payment collected.</p><Link className="text-link" href="/explore">Explore other rentals →</Link></section></div></Container>;
+}

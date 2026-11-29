@@ -1,0 +1,68 @@
+// Actual request service/repository/route with isolated transactional doubles.
+// Never reads .env.local or contacts Atlas, Cloudinary or email providers.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { createRequire } from "node:module";
+import ts from "typescript";
+const require = createRequire(import.meta.url);
+const root = path.resolve(import.meta.dirname, "../src");
+const cache = new Map(), mocks = new Map();
+function load(relative) {
+ const file=path.resolve(root,relative);
+ if(mocks.has(file)) return mocks.get(file);
+ if(cache.has(file)) return cache.get(file);
+ const output=ts.transpileModule(fs.readFileSync(file,"utf8"),{fileName:file,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
+ const compiled={exports:{}};cache.set(file,compiled.exports);
+ const dependency=name=>name==="server-only"?{}:name.startsWith("@/")?load(name.slice(2)+".ts"):name.startsWith(".")?load(path.relative(root,path.resolve(path.dirname(file),name+".ts"))):require(name);
+ new Function("require","module","exports",output)(dependency,compiled,compiled.exports);
+ cache.set(file,compiled.exports);return compiled.exports;
+}
+const mock=(file,value)=>mocks.set(path.resolve(root,file),value);
+let actor="renter", verified=true, active=true, enabled=true, connections=0, records=[], chain=Promise.resolve();
+const listing={_id:"a".repeat(24),ownerId:"owner",version:3,status:"active",prototypePublished:true,title:"Test drill",areaLabel:"Tadepalli",dailyRatePaise:25000,depositPaise:100000,availableFrom:null,availableUntil:null,photos:[{id:"cover",state:"ready"}],requestRevision:0};
+const matches=(row,query)=>Object.entries(query).every(([key,value])=>row[key]===value);
+function query(work){return{sort(){return this;},skip(n){this.offset=n;return this;},limit(n){this.count=n;return this;},async lean(){const data=structuredClone(work());return Array.isArray(data)?data.slice(this.offset??0,(this.offset??0)+(this.count??data.length)):data;}};}
+mock("models/listing.ts",{Listing:{findOne:filter=>query(()=>matches(listing,filter)?listing:null),findOneAndUpdate:(filter,update)=>query(()=>{if(!matches(listing,filter))return null;listing.requestRevision+=update.$inc.requestRevision;return listing;})}});
+mock("models/rental-request.ts",{RentalRequest:{findOne:filter=>query(()=>records.find(row=>matches(row,filter))??null),find:filter=>query(()=>records.filter(row=>matches(row,filter))),create:async([fields])=>{if(records.some(row=>row._id===fields._id))throw Object.assign(new Error("duplicate"),{code:11000});const row={...fields,createdAt:new Date(),updatedAt:new Date()};records.push(row);return[{toObject:()=>structuredClone(row)}];}}});
+mock("lib/mongodb.ts",{connectDatabase:async()=>{connections++;return{startSession:async()=>({withTransaction:async work=>{const previous=chain;let release;chain=new Promise(resolve=>{release=resolve;});await previous;const snapshot=structuredClone({listing,records});try{return await work();}catch(error){Object.assign(listing,snapshot.listing);records=snapshot.records;throw error;}finally{release();}},endSession:async()=>{}})}}});
+mock("server/auth/session.ts",{currentSession:async()=>actor?{user:{id:actor,emailVerified:verified,accountStatus:active?"active":"suspended"}}:null});
+mock("server/auth/config.ts",{authConfig:()=>({BETTER_AUTH_URL:"https://test.example"})});
+mock("server/prototype-publishing.ts",{prototypePublishingEnabled:()=>enabled});
+const services=load("server/services/rental-requests.ts");
+const {rentalDays,rentalTerms,todayInVijayawada}=load("lib/rental-terms.ts");
+assert.equal(rentalDays("2028-02-28","2028-03-01"),2);
+assert.equal(rentalDays("2028-02-28","2028-02-28"),1);
+assert.equal(rentalDays("2028-02-28","2028-02-29"),1);
+assert.throws(()=>rentalDays("2027-02-29","2027-03-01"));
+assert.throws(()=>rentalDays("2028-03-01","2028-02-28"));
+assert.throws(()=>rentalTerms("2028-01-01","2028-01-03",Number.MAX_SAFE_INTEGER,1));
+assert.equal(todayInVijayawada(new Date("2026-11-24T18:31:00Z")),"2026-11-25");
+const date=new Date();date.setUTCFullYear(date.getUTCFullYear()+1);const pickup=todayInVijayawada(date);date.setUTCDate(date.getUTCDate()+2);const returns=todayInVijayawada(date);
+const input={listingId:listing._id,expectedListingVersion:3,pickupDate:pickup,returnDate:returns,idempotencyKey:"12345678-1234-4234-8234-123456789abc"};
+const denied=async(code,work=()=>services.sendRentalRequest(input))=>assert.rejects(work,error=>error.code===code);
+actor=null;let previous=connections;await denied("AUTH_REQUIRED");assert.equal(connections,previous);
+actor="renter";verified=false;await denied("EMAIL_NOT_VERIFIED");verified=true;active=false;await denied("ACCOUNT_RESTRICTED");active=true;enabled=false;await denied("PROTOTYPE_DISABLED");enabled=true;
+actor="owner";await denied("SELF_REQUEST");assert.equal(records.length,0);actor="renter";
+await denied("INVALID_INPUT",()=>services.sendRentalRequest({...input,totalPaise:1}));
+await denied("INVALID_TERMS",()=>services.sendRentalRequest({...input,returnDate:"2000-01-01"}));
+await denied("INVALID_DATES",()=>services.sendRentalRequest({...input,pickupDate:"2000-01-01",returnDate:"2000-01-02"}));
+listing.availableFrom=returns;listing.availableUntil=returns;await denied("UNAVAILABLE_DATES");listing.availableFrom=null;listing.availableUntil=null;
+await denied("LISTING_CHANGED",()=>services.sendRentalRequest({...input,expectedListingVersion:2}));
+listing.status="draft";await denied("LISTING_CHANGED");listing.status="active";
+const [saved,retry]=await Promise.all([services.sendRentalRequest(input),services.sendRentalRequest(input)]);
+assert.equal(saved.id,retry.id);assert.equal(records.length,1);assert.equal(saved.rentalSubtotalPaise,50000);assert.equal(saved.totalPaise,150000);assert.equal(saved.status,"requested");
+assert.equal(saved.ownerId,undefined);assert.equal(saved.renterId,undefined);assert.equal(saved.idempotencyKey,undefined);
+await denied("RETRY_CONFLICT",()=>services.sendRentalRequest({...input,returnDate:pickup}));
+listing.title="Edited later";listing.dailyRatePaise=99999;listing.version++;
+assert.equal((await services.getMyRentalRequest(saved.id)).title,"Test drill");assert.equal((await services.getMyRentalRequest(saved.id)).totalPaise,150000);
+actor="other";await denied("NOT_FOUND",()=>services.getMyRentalRequest(saved.id));assert.equal((await services.getMyRentalRequests()).items.length,0);actor="renter";
+listing.status="draft";assert.equal((await services.sendRentalRequest(input)).id,saved.id);assert.equal(records.length,1);
+enabled=false;assert.equal((await services.getMyRentalRequest(saved.id)).id,saved.id);enabled=true;
+const {POST}=load("app/api/v1/me/rental-requests/route.ts");
+const request=(body,origin="https://test.example")=>new Request("https://test.example/api/v1/me/rental-requests",{method:"POST",headers:{origin,"content-type":"application/json"},body:JSON.stringify(body)});
+assert.equal((await POST(request(input,"https://other.example"))).status,403);
+assert.equal((await POST(request({...input,extra:"x"}))).status,400);
+assert.equal((await POST(request({value:"x".repeat(5000)}))).status,413);
+const response=await POST(request(input));assert.equal(response.status,201);assert.match(response.headers.get("cache-control"),/no-store/);
+console.log("PASS: rental date/money calculations, local dates, strict inputs, authenticated verified active prototype access, self-request denial, availability/version/withdrawal checks, concurrent idempotency, immutable snapshots, renter isolation and HTTP origin/body/privacy guards. No live services used.");
